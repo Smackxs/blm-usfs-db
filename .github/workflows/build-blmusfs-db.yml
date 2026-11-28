@@ -43,13 +43,33 @@ jobs:
           sys.exit(0 if ok else "Database looks wrong - not publishing.")
           EOF
 
+      - name: Create version.json (the file your app checks)
+        run: |
+          TAG="db-$(date -u +%Y-%m-%d)"
+          python - <<EOF
+          import hashlib, json, os
+          from datetime import datetime, timezone
+          data = open("blmusf.db", "rb").read()
+          manifest = {
+              "version": "$(date -u +%Y-%m-%d)",
+              "built_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "db_file": "blmusf.db",
+              "db_url": "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/blmusf.db",
+              "size_bytes": len(data),
+              "sha256": hashlib.sha256(data).hexdigest(),
+              "schema": 1,
+          }
+          json.dump(manifest, open("version.json", "w"), indent=2)
+          print(json.dumps(manifest, indent=2))
+          EOF
+
       - name: Publish as a GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="db-$(date -u +%Y-%m-%d)"
           gh release delete "$TAG" --yes --cleanup-tag || true
-          gh release create "$TAG" blmusf.db \
+          gh release create "$TAG" blmusf.db version.json \
             --title "BLM + USFS database $TAG" \
             --notes "Built from the BLM National Surface Management Agency (SMA) data. Boundaries are approximate and not a legal survey. Source: Bureau of Land Management." \
             --latest
