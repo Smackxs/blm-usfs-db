@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Build blmusf.db: BLM + US Forest Service surface-management polygons
-(OR, WA, ID, CA, NV) in a compact SQLite database, test its size at several
+(OR, WA, CA, ID, NV, AZ, UT, MT, WY, CO, NM, SD, ND) in a compact SQLite database, test its size at several
 simplification levels, and save the result to your Desktop.
 
 Pure Python (standard library only; `requests` is needed only for --fetch).
@@ -41,7 +41,8 @@ from pathlib import Path
 LAYER_URL = ("https://gis.blm.gov/arcgis/rest/services/lands/"
              "BLM_Natl_SMA_LimitedScale/MapServer/1")
 USFS_UNIT = "US Forest Service"   # 'unit' value for every USFS row (source has none)
-STATES = ["OR", "WA", "ID", "CA", "NV"]
+STATES = ["OR", "WA", "CA", "ID", "NV", "AZ",
+          "UT", "MT", "WY", "CO", "NM", "SD", "ND"]
 AGENCIES = ["BLM", "USFS"]
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCALE = 100000            # 1e-5 degree is roughly 1 m
@@ -90,6 +91,10 @@ def fetch_all(dst):
 # ---------------------------------------------------------------- loading
 def load_polygons(src):
     """Return list of dicts: agency, st, unit, rings (list of rings of [lon, lat])."""
+    missing = [f"sma_{st}_{ag}.geojson" for st in STATES for ag in AGENCIES
+               if not os.path.exists(os.path.join(src, f"sma_{st}_{ag}.geojson"))]
+    if missing:
+        sys.exit(f"Missing files in '{src}': {', '.join(missing)}. Run with --fetch.")
     files = sorted(glob.glob(os.path.join(src, "sma_*_*.geojson")))
     if not files:
         sys.exit(f"No sma_*_*.geojson files in '{src}'. Use --src PATH or --fetch.")
