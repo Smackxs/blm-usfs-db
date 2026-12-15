@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Pull BLM and US Forest Service surface-management polygons (SMA) for
-OR, WA, ID, CA, NV from the BLM national SMA ArcGIS service.
+OR, WA, CA, ID, NV, AZ, UT, MT, WY, CO, NM, SD, ND from the BLM national SMA ArcGIS service.
 
 Layer 1 of BLM_Natl_SMA_LimitedScale has fields:
   ADMIN_AGENCY_CODE, ADMIN_UNIT_NAME, ADMIN_UNIT_TYPE, ADMIN_ST, ...
@@ -27,7 +27,8 @@ import requests
 
 LAYER_URL = ("https://gis.blm.gov/arcgis/rest/services/lands/"
              "BLM_Natl_SMA_LimitedScale/MapServer/1")
-STATES = ["OR", "WA", "ID", "CA", "NV"]
+STATES = ["OR", "WA", "CA", "ID", "NV", "AZ",
+          "UT", "MT", "WY", "CO", "NM", "SD", "ND"]
 PAGE_SIZE = 2000  # layer MaxRecordCount
 KEEP_FIELDS = "ADMIN_AGENCY_CODE,ADMIN_UNIT_NAME,ADMIN_UNIT_TYPE,ADMIN_ST,OBJECTID"
 
