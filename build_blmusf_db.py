@@ -16,8 +16,10 @@ Examples:
 
 Schema
   meta(key, value)
-  parcels(id, agency, st, unit, nverts, geom)   one row per polygon
-  parcels_rtree(id, minx, maxx, miny, maxy)     bounding-box index
+  parcels(id, agency, st, unit, nverts, geom,   one row per polygon;
+          minx, maxx, miny, maxy)               bounding box in plain columns
+                                                (no R-tree: not every Android
+                                                phone's SQLite has it)
   geom BLOB = zlib( varint ring count, then per ring: varint point count and
                     zig-zag varint deltas of lon/lat scaled by 1e5 )
   First ring of a polygon is the outer boundary, any others are holes.
@@ -254,23 +256,15 @@ def build_db(rows, path, tolerance, source_note):
     if os.path.exists(path):
         os.remove(path)
     con = sqlite3.connect(path)
-    try:
-        con.execute("CREATE VIRTUAL TABLE _t USING rtree(id, a, b)")
-        con.execute("DROP TABLE _t")
-    except sqlite3.OperationalError:
-        con.close()
-        sys.exit("This Python's SQLite lacks R-tree support.")
     con.executescript("""
         CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
         CREATE TABLE parcels(id INTEGER PRIMARY KEY, agency TEXT NOT NULL, st TEXT,
-                             unit TEXT, nverts INTEGER, geom BLOB NOT NULL);
-        CREATE VIRTUAL TABLE parcels_rtree USING rtree(id, minx, maxx, miny, maxy);
+                             unit TEXT, nverts INTEGER, geom BLOB NOT NULL,
+                             minx REAL, maxx REAL, miny REAL, maxy REAL);
     """)
-    con.executemany("INSERT INTO parcels(agency, st, unit, nverts, geom) VALUES (?,?,?,?,?)",
-                    [r[:5] for r in rows])
-    ids = [x[0] for x in con.execute("SELECT id FROM parcels ORDER BY id")]
-    con.executemany("INSERT INTO parcels_rtree VALUES (?,?,?,?,?)",
-                    [(i, r[5], r[6], r[7], r[8]) for i, r in zip(ids, rows)])
+    con.executemany("INSERT INTO parcels(agency, st, unit, nverts, geom, "
+                    "minx, maxx, miny, maxy) VALUES (?,?,?,?,?,?,?,?,?)", rows)
+    con.execute("CREATE INDEX idx_parcels_bbox ON parcels(minx, maxx, miny, maxy)")
     con.executemany("INSERT INTO meta VALUES (?,?)", [
         ("source", "BLM National Surface Management Agency (SMA)"),
         ("source_service", LAYER_URL),
@@ -304,8 +298,8 @@ def point_in_ring(x, y, ring):
 
 def check_point(con, lat, lon):
     hits = []
-    q = ("SELECT p.agency, p.st, p.geom FROM parcels_rtree r JOIN parcels p ON p.id = r.id "
-         "WHERE r.minx <= ? AND r.maxx >= ? AND r.miny <= ? AND r.maxy >= ?")
+    q = ("SELECT agency, st, geom FROM parcels "
+         "WHERE minx <= ? AND maxx >= ? AND miny <= ? AND maxy >= ?")
     for agency, st, blob in con.execute(q, (lon, lon, lat, lat)):
         rings = decode_polygon(blob)
         if point_in_ring(lon, lat, rings[0]) and not any(
@@ -323,8 +317,8 @@ def self_test(path):
             bad += 1
     t = time.time()
     rows = con.execute(
-        "SELECT p.geom FROM parcels_rtree r JOIN parcels p ON p.id = r.id "
-        "WHERE r.maxx >= -121.5 AND r.minx <= -121.1 AND r.maxy >= 43.9 AND r.miny <= 44.2"
+        "SELECT geom FROM parcels "
+        "WHERE maxx >= -121.5 AND minx <= -121.1 AND maxy >= 43.9 AND miny <= 44.2"
     ).fetchall()
     verts = sum(sum(len(r) for r in decode_polygon(b[0])) for b in rows)
     ms = (time.time() - t) * 1000
